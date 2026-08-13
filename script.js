@@ -7,6 +7,9 @@ const {
   saveAssignments,
 } = window.AssignmentStore;
 
+const TEAM_STORAGE_KEY = "assignment-deadline-notifier-team";
+const TEAM_SYNC_INTERVAL_MS = 60 * 1000;
+
 const form = document.querySelector("#assignmentForm");
 const list = document.querySelector("#assignmentList");
 const alertBox = document.querySelector("#alertBox");
@@ -14,18 +17,24 @@ const countLabel = document.querySelector("#assignmentCount");
 const notificationButton = document.querySelector("#notificationButton");
 const clearCompletedButton = document.querySelector("#clearCompleted");
 const deadlineInput = document.querySelector("#deadline");
-const importEndpointInput = document.querySelector("#importEndpoint");
-const copyImportEndpointButton = document.querySelector("#copyImportEndpoint");
+const teamStatus = document.querySelector("#teamStatus");
+const teamNameInput = document.querySelector("#teamName");
+const createTeamButton = document.querySelector("#createTeamButton");
+const joinTeamLinkInput = document.querySelector("#joinTeamLink");
+const copyJoinLinkButton = document.querySelector("#copyJoinLink");
+const syncNowButton = document.querySelector("#syncNowButton");
+const leaveTeamButton = document.querySelector("#leaveTeamButton");
 
 let assignments = loadAssignments();
+let teamSession = loadTeamSession();
 
 deadlineInput.min = new Date().toISOString().split("T")[0];
-importEndpointInput.value = `${window.location.origin}/api/import`;
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const formData = new FormData(form);
+  if (isTeamMember()) return;
 
+  const formData = new FormData(form);
   assignments.push(createAssignment({
     title: formData.get("title"),
     course: formData.get("course"),
@@ -36,7 +45,7 @@ form.addEventListener("submit", (event) => {
 
   form.reset();
   deadlineInput.min = new Date().toISOString().split("T")[0];
-  saveAndRender();
+  await saveAndRender();
 });
 
 notificationButton.addEventListener("click", async () => {
@@ -52,23 +61,35 @@ notificationButton.addEventListener("click", async () => {
   checkForReminders();
 });
 
-clearCompletedButton.addEventListener("click", () => {
+clearCompletedButton.addEventListener("click", async () => {
+  if (isTeamMember()) return;
   assignments = assignments.filter((assignment) => !assignment.submitted);
-  saveAndRender();
+  await saveAndRender();
 });
 
-copyImportEndpointButton.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(importEndpointInput.value);
-  copyImportEndpointButton.textContent = "Copied";
+createTeamButton.addEventListener("click", createTeam);
+copyJoinLinkButton.addEventListener("click", async () => {
+  if (!joinTeamLinkInput.value) return;
+  await navigator.clipboard.writeText(joinTeamLinkInput.value);
+  copyJoinLinkButton.textContent = "Copied";
   setTimeout(() => {
-    copyImportEndpointButton.textContent = "Copy";
+    copyJoinLinkButton.textContent = "Copy";
   }, 1600);
 });
+syncNowButton.addEventListener("click", syncTeamNow);
+leaveTeamButton.addEventListener("click", () => {
+  localStorage.removeItem(TEAM_STORAGE_KEY);
+  teamSession = null;
+  updateTeamUi();
+});
 
-function saveAndRender() {
+async function saveAndRender({ skipTeamPush = false } = {}) {
   saveAssignments(assignments);
   renderAssignments();
   checkForReminders();
+  if (!skipTeamPush && isTeamAdmin()) {
+    await pushTeamAssignments();
+  }
 }
 
 function renderAssignments() {
@@ -79,7 +100,7 @@ function renderAssignments() {
     : "No assignments yet.";
 
   if (!sortedAssignments.length) {
-    list.innerHTML = `<li class="muted">Add your first assignment to start tracking deadlines.</li>`;
+    list.innerHTML = `<li class="muted">${isTeamMember() ? "Waiting for your teacher to add assignments." : "Add your first assignment to start tracking deadlines."}</li>`;
     alertBox.textContent = "";
     return;
   }
@@ -99,19 +120,19 @@ function renderAssignments() {
       ${assignment.notes ? `<p>${escapeHtml(assignment.notes)}</p>` : ""}
       <p class="muted">Reminder set for ${assignment.reminderDays} days before the deadline.</p>
       <div class="card-actions">
-        <button class="text-button" type="button" data-action="toggle" data-id="${assignment.id}">
+        <button class="text-button" type="button" data-action="toggle" data-id="${assignment.id}" ${isTeamMember() ? "disabled" : ""}>
           ${assignment.submitted ? "Mark not submitted" : "Mark submitted"}
         </button>
-        <button class="text-button danger" type="button" data-action="delete" data-id="${assignment.id}">Delete</button>
+        <button class="text-button danger" type="button" data-action="delete" data-id="${assignment.id}" ${isTeamMember() ? "disabled" : ""}>Delete</button>
       </div>
     `;
     list.appendChild(item);
   });
 }
 
-list.addEventListener("click", (event) => {
+list.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]");
-  if (!button) return;
+  if (!button || isTeamMember()) return;
 
   const assignment = assignments.find((item) => item.id === button.dataset.id);
   if (!assignment) return;
@@ -124,7 +145,7 @@ list.addEventListener("click", (event) => {
     assignments = assignments.filter((item) => item.id !== button.dataset.id);
   }
 
-  saveAndRender();
+  await saveAndRender();
 });
 
 function getAssignmentStatus(assignment) {
@@ -168,6 +189,138 @@ function checkForReminders() {
   saveAssignments(assignments);
 }
 
+function loadTeamSession() {
+  const params = new URLSearchParams(window.location.search);
+  const teamId = params.get("team");
+  const adminToken = params.get("admin");
+  if (teamId) {
+    const session = { teamId, adminToken: adminToken || "", role: adminToken ? "admin" : "member" };
+    localStorage.setItem(TEAM_STORAGE_KEY, JSON.stringify(session));
+    window.history.replaceState({}, "", window.location.pathname);
+    return session;
+  }
+  return JSON.parse(localStorage.getItem(TEAM_STORAGE_KEY) || "null");
+}
+
+function saveTeamSession(session) {
+  teamSession = session;
+  localStorage.setItem(TEAM_STORAGE_KEY, JSON.stringify(session));
+  updateTeamUi();
+}
+
+function isTeamAdmin() {
+  return teamSession?.role === "admin" && Boolean(teamSession.adminToken);
+}
+
+function isTeamMember() {
+  return teamSession?.role === "member";
+}
+
+async function createTeam() {
+  setTeamStatus("Creating team...");
+  try {
+    const response = await fetch("/api/team", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: teamNameInput.value }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.errors?.join(" ") || "Team creation failed.");
+
+    saveTeamSession({
+      teamId: result.team.id,
+      adminToken: new URL(result.adminUrl).searchParams.get("admin"),
+      role: "admin",
+      joinUrl: result.joinUrl,
+      name: result.team.name,
+    });
+    await pushTeamAssignments();
+  } catch (error) {
+    setTeamStatus(error.message, true);
+  }
+}
+
+async function syncTeamNow() {
+  if (!teamSession) {
+    setTeamStatus("Create a team or open a teacher join link first.", true);
+    return;
+  }
+  if (isTeamAdmin()) {
+    await pushTeamAssignments();
+    return;
+  }
+  await pullTeamAssignments();
+}
+
+async function pushTeamAssignments() {
+  if (!isTeamAdmin()) return;
+  setTeamStatus("Syncing admin assignments...");
+  try {
+    const response = await fetch(`/api/team-assignments?teamId=${encodeURIComponent(teamSession.teamId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ adminToken: teamSession.adminToken, assignments }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.errors?.join(" ") || "Team sync failed.");
+    teamSession.joinUrl = `${window.location.origin}/?team=${teamSession.teamId}`;
+    saveTeamSession(teamSession);
+    setTeamStatus(`Admin team synced. Share the join link with students. Last update: ${formatSyncTime(result.team.updatedAt)}.`);
+  } catch (error) {
+    setTeamStatus(error.message, true);
+  }
+}
+
+async function pullTeamAssignments() {
+  if (!teamSession?.teamId) return;
+  setTeamStatus("Loading team assignments...");
+  try {
+    const response = await fetch(`/api/team-assignments?teamId=${encodeURIComponent(teamSession.teamId)}`);
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.errors?.join(" ") || "Could not load team assignments.");
+
+    assignments = result.team.assignments;
+    saveAssignments(assignments);
+    renderAssignments();
+    checkForReminders();
+    teamSession.name = result.team.name;
+    saveTeamSession(teamSession);
+    setTeamStatus(`Joined ${result.team.name}. Synced ${assignments.length} assignment${assignments.length === 1 ? "" : "s"}. Last update: ${formatSyncTime(result.team.updatedAt)}.`);
+  } catch (error) {
+    setTeamStatus(error.message, true);
+  }
+}
+
+function updateTeamUi() {
+  const connected = Boolean(teamSession?.teamId);
+  const admin = isTeamAdmin();
+  form.toggleAttribute("inert", isTeamMember());
+  clearCompletedButton.disabled = isTeamMember();
+  syncNowButton.disabled = !connected;
+  leaveTeamButton.disabled = !connected;
+  joinTeamLinkInput.value = connected ? `${window.location.origin}/?team=${teamSession.teamId}` : "";
+  teamNameInput.value = teamSession?.name || teamNameInput.value;
+  createTeamButton.textContent = admin ? "Admin team active" : "Create admin team";
+  createTeamButton.disabled = connected;
+  if (!connected) setTeamStatus("Create a class team as admin, or open a join link from your teacher.");
+  if (admin) setTeamStatus("Admin mode: changes you make on this dashboard sync to everyone with the join link.");
+  if (isTeamMember()) setTeamStatus("Student mode: assignments are synced from your teacher and are read-only here.");
+}
+
+function setTeamStatus(message, isError = false) {
+  teamStatus.textContent = message;
+  teamStatus.classList.toggle("error-text", isError);
+}
+
+function formatSyncTime(value) {
+  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+updateTeamUi();
 renderAssignments();
 checkForReminders();
-setInterval(checkForReminders, 60 * 1000);
+if (isTeamMember()) pullTeamAssignments();
+setInterval(checkForReminders, TEAM_SYNC_INTERVAL_MS);
+setInterval(() => {
+  if (isTeamMember()) pullTeamAssignments();
+}, TEAM_SYNC_INTERVAL_MS);

@@ -15,7 +15,7 @@
           Add your assignment details, choose whether you want a reminder 3 or 4 days before the deadline,
           and keep upcoming submissions visible in one simple dashboard.
         </p>
-        <a class="hero-link" href="import/">Import assignments</a>
+        <a class="hero-link" href="#team-title">Create or join a team</a>
       </section>
 
       <section class="panel" aria-labelledby="form-title">
@@ -59,22 +59,32 @@
         </form>
       </section>
 
-      <section class="panel" aria-labelledby="import-title">
+      <section class="panel" aria-labelledby="team-title">
         <div class="panel-heading">
           <div>
-            <h2 id="import-title">Import assignments</h2>
-            <p class="muted">Use this link as the destination for your assignment importer.</p>
+            <h2 id="team-title">Team sync</h2>
+            <p id="teamStatus" class="muted">Create a class team as admin, or open a join link from your teacher.</p>
           </div>
-          <a class="secondary-button link-button" href="import/">Open import preview</a>
+          <button id="createTeamButton" class="secondary-button" type="button">Create admin team</button>
         </div>
-        <label>
-          Import API endpoint
-          <div class="copy-row">
-            <input id="importEndpoint" type="text" readonly />
-            <button id="copyImportEndpoint" class="secondary-button" type="button">Copy</button>
-          </div>
-        </label>
-        <p class="muted">External importers can POST assignment JSON here. The API validates data, then the import page lets you review and confirm before anything is saved locally.</p>
+        <div class="team-grid">
+          <label>
+            Team name
+            <input id="teamName" type="text" placeholder="e.g. Data Structures Section A" />
+          </label>
+          <label>
+            Join link for students
+            <div class="copy-row">
+              <input id="joinTeamLink" type="text" readonly placeholder="Create a team to generate a join link" />
+              <button id="copyJoinLink" class="secondary-button" type="button">Copy</button>
+            </div>
+          </label>
+        </div>
+        <div class="button-row">
+          <button id="syncNowButton" class="secondary-button" type="button">Sync now</button>
+          <button id="leaveTeamButton" class="text-button danger" type="button">Leave team</button>
+        </div>
+        <p class="muted">Admins add, delete, or mark assignments here and the same list syncs to everyone using the join link. Students receive a read-only synced copy in their dashboard.</p>
       </section>
 
       <section class="panel" aria-labelledby="list-title">

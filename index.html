@@ -3,104 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Assignment Deadline Notifier</title>
+    <title>Assignment Reminder Classroom</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="app-shell">
-      <section class="hero" aria-labelledby="page-title">
-        <p class="eyebrow">Student planner</p>
-        <h1 id="page-title">Assignment Deadline Notifier</h1>
-        <p class="hero-copy">
-          Add your assignment details, choose whether you want a reminder 3 or 4 days before the deadline,
-          and keep upcoming submissions visible in one simple dashboard.
-        </p>
-        <a class="hero-link" href="#team-title">Create or join a team</a>
-      </section>
-
-      <section class="panel" aria-labelledby="form-title">
-        <div class="panel-heading">
-          <h2 id="form-title">Add assignment</h2>
-          <button id="notificationButton" class="secondary-button" type="button">Enable browser alerts</button>
-        </div>
-
-        <form id="assignmentForm" class="assignment-form">
-          <label>
-            Assignment title
-            <input id="title" name="title" type="text" placeholder="e.g. Database project" required />
-          </label>
-
-          <label>
-            Subject / course
-            <input id="course" name="course" type="text" placeholder="e.g. Computer Science" required />
-          </label>
-
-          <div class="form-grid">
-            <label>
-              Deadline date
-              <input id="deadline" name="deadline" type="date" required />
-            </label>
-
-            <label>
-              Remind me
-              <select id="reminderDays" name="reminderDays">
-                <option value="3">3 days before</option>
-                <option value="4">4 days before</option>
-              </select>
-            </label>
-          </div>
-
-          <label>
-            Notes
-            <textarea id="notes" name="notes" rows="3" placeholder="Upload link, teacher notes, checklist..."></textarea>
-          </label>
-
-          <button class="primary-button" type="submit">Save assignment</button>
-        </form>
-      </section>
-
-      <section class="panel" aria-labelledby="team-title">
-        <div class="panel-heading">
-          <div>
-            <h2 id="team-title">Team sync</h2>
-            <p id="teamStatus" class="muted">Create a class team as admin, or open a join link from your teacher.</p>
-          </div>
-          <button id="createTeamButton" class="secondary-button" type="button">Create admin team</button>
-        </div>
-        <div class="team-grid">
-          <label>
-            Team name
-            <input id="teamName" type="text" placeholder="e.g. Data Structures Section A" />
-          </label>
-          <label>
-            Join link for students
-            <div class="copy-row">
-              <input id="joinTeamLink" type="text" readonly placeholder="Create a team to generate a join link" />
-              <button id="copyJoinLink" class="secondary-button" type="button">Copy</button>
-            </div>
-          </label>
-        </div>
-        <div class="button-row">
-          <button id="syncNowButton" class="secondary-button" type="button">Sync now</button>
-          <button id="leaveTeamButton" class="text-button danger" type="button">Leave team</button>
-        </div>
-        <p class="muted">Admins add, delete, or mark assignments here and the same list syncs to everyone using the join link. Students receive a read-only synced copy in their dashboard.</p>
-      </section>
-
-      <section class="panel" aria-labelledby="list-title">
-        <div class="panel-heading">
-          <div>
-            <h2 id="list-title">Your assignments</h2>
-            <p id="assignmentCount" class="muted">No assignments yet.</p>
-          </div>
-          <button id="clearCompleted" class="secondary-button" type="button">Clear submitted</button>
-        </div>
-
-        <div id="alertBox" class="alert-box" role="status" aria-live="polite"></div>
-        <ul id="assignmentList" class="assignment-list"></ul>
-      </section>
-    </main>
-
+    <div id="app" class="app-shell"></div>
     <script src="assignment-store.js"></script>
     <script src="script.js"></script>
   </body>

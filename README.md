@@ -1,104 +1,139 @@
-# Assignment Deadline Notifier
+# Assignment Reminder App
 
-A small browser-based planner that helps students track assignment deadlines, receive reminders, and optionally join a teacher-managed class team where deadlines sync to everyone.
+A Vercel-ready classroom assignment reminder app. Authenticated users can create Classrooms, become admins, invite members with real `/join/:code` links, and manage shared assignment deadlines from one database-backed source of truth. Members see the same shared assignments while keeping their own personal completion status.
 
-## Features
+## Technology stack
 
-- Add assignment title, subject, deadline, reminder window, and notes.
-- Choose a reminder 3 or 4 days before the due date.
-- See visual due-soon, overdue, and submitted states.
-- Enable browser notifications for reminders while the page is open.
-- Keep assignments saved in local storage between visits.
-- Create an admin team, share a join link, and sync one teacher-managed assignment list to all joined students.
+- Frontend: static HTML/CSS/vanilla JavaScript single-page app served from `index.html`.
+- Backend: Vercel Serverless Functions under `api/`.
+- Database: Vercel KV / Upstash REST API via `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+- Authentication: signed HttpOnly cookie sessions using `AUTH_SECRET` and PBKDF2 password hashing.
 
-## How to use locally
+## Setup
 
-1. Open `index.html` in a modern browser for personal local-only planning.
-2. Click **Enable browser alerts** if you want desktop notifications.
-3. Add assignment details and choose the reminder timing.
-4. Mark an assignment as submitted once you have uploaded it.
-
-> Browser notifications only work after permission is granted and while the page is open. The dashboard reminder banner still appears without notification permission.
-
-## Team sync flow
-
-Team sync is designed to work like a lightweight classroom:
-
-1. The teacher/admin deploys the app to Vercel with KV storage configured.
-2. The admin opens the dashboard and clicks **Create admin team**.
-3. The app creates a team and returns two URLs:
-   - an admin URL containing a private admin token for the teacher
-   - a student join URL containing only the team id
-4. The admin shares the student join URL with the class.
-5. Students open the join URL and receive the same assignment list in read-only mode.
-6. When the admin adds, deletes, or marks assignments submitted, the dashboard pushes the updated list to `/api/team-assignments`.
-7. Joined students pull the latest team assignments automatically and can also click **Sync now**.
-
-The same assignment data model is reused for personal and team assignments, so synced items still support due-soon, overdue, submitted, delete, clear-submitted, reminder timing, browser notifications, and dashboard counts.
-
-## API endpoints
-
-### Create a team
+1. Install Node.js 18+.
+2. Copy environment variables:
 
 ```bash
-curl -X POST https://your-vercel-app.vercel.app/api/team \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Data Structures Section A"}'
+cp .env.example .env
 ```
 
-Successful responses include:
+3. Fill in:
 
-- `team.id`
-- `adminUrl` for the teacher/admin
-- `joinUrl` for students
+```text
+AUTH_SECRET=replace-with-a-long-random-secret
+APP_URL=http://localhost:3000
+KV_REST_API_URL=your-upstash-rest-url
+KV_REST_API_TOKEN=your-upstash-rest-token
+```
 
-### Read team assignments
+4. Run locally with Vercel CLI:
 
 ```bash
-curl "https://your-vercel-app.vercel.app/api/team-assignments?teamId=TEAM_ID"
+npx vercel dev
 ```
 
-### Update team assignments as admin
+The app uses Vercel rewrites so `/dashboard`, `/classrooms/:id`, `/account`, and `/join/:code` all load the SPA while API calls reach serverless functions.
+
+## Classroom architecture
+
+The database stores relational-style collections in KV:
+
+- `users`: `id`, `name`, `email`, `passwordHash`, notification settings, timestamps.
+- `classrooms`: `id`, `name`, `createdBy`, unique `joinCode`, timestamps.
+- `members`: `classroomId`, `userId`, per-classroom role (`ADMIN` or `MEMBER`).
+- `assignments`: shared classroom assignments with `classroomId`, `title`, `description`, `dueDate`, `priority`, `createdBy`.
+- `statuses`: personal user completion state for each assignment.
+
+The backend derives identity from the signed session cookie and never trusts client-provided user ids or roles.
+
+## Admin → Invite → Member → Shared Assignment flow
+
+1. User A registers or logs in.
+2. User A creates a Classroom named `SAGE`.
+3. The API creates the Classroom, stores a unique join code, and creates an `ADMIN` membership for User A.
+4. User A opens the Classroom and copies the generated invite link, for example `https://your-app.vercel.app/join/ABC123`.
+5. User B opens that link while logged out and sees the invitation landing page.
+6. User B registers or signs in; the `next` URL preserves `/join/ABC123`.
+7. User B clicks **Join Classroom**.
+8. The API verifies the invitation, prevents duplicate memberships, and creates a `MEMBER` membership.
+9. User A creates assignments in `SAGE`.
+10. Assignments are stored once in the shared database and visible to every `SAGE` member.
+11. Each member can mark their own completion status without changing anyone else's status.
+
+## API overview
+
+Authentication:
+
+```text
+POST   /api/auth/register
+POST   /api/auth/login
+POST   /api/auth/logout
+GET    /api/auth/me
+PATCH  /api/auth/me
+PATCH  /api/auth/password
+```
+
+Classrooms:
+
+```text
+POST   /api/classrooms
+GET    /api/classrooms
+GET    /api/classrooms/:id
+PATCH  /api/classrooms/:id
+DELETE /api/classrooms/:id
+```
+
+Invitations:
+
+```text
+POST   /api/classrooms/:id/invite
+POST   /api/classrooms/:id/invite/regenerate
+GET    /api/join/:code
+POST   /api/join/:code
+```
+
+Members:
+
+```text
+GET    /api/classrooms/:id/members
+DELETE /api/classrooms/:id/members/:userId
+POST   /api/classrooms/:id/leave
+```
+
+Assignments:
+
+```text
+GET    /api/classrooms/:id/assignments
+POST   /api/classrooms/:id/assignments
+PATCH  /api/classrooms/:id/assignments/:assignmentId
+DELETE /api/classrooms/:id/assignments/:assignmentId
+PATCH  /api/classrooms/:id/assignments/:assignmentId/status
+```
+
+## Security and permissions
+
+- Passwords are hashed with PBKDF2 and are never returned by APIs.
+- Sessions are signed HttpOnly cookies.
+- Protected APIs require an authenticated user.
+- Classroom APIs verify membership before returning data.
+- Admin APIs verify per-classroom `ADMIN` role server-side.
+- Regenerating an invite changes the persisted join code, making the old URL invalid.
+- Duplicate classroom memberships are prevented.
+
+## Testing
+
+Run syntax checks and the end-to-end API flow test:
 
 ```bash
-curl -X PUT "https://your-vercel-app.vercel.app/api/team-assignments?teamId=TEAM_ID" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "adminToken": "ADMIN_TOKEN_FROM_ADMIN_URL",
-    "assignments": [
-      {
-        "id": "assignment-id",
-        "title": "Assignment 3",
-        "course": "Data Structures",
-        "deadline": "2026-08-18",
-        "reminderDays": 3,
-        "notes": "Upload before midnight.",
-        "submitted": false,
-        "notified": false,
-        "createdAt": "2026-08-13T00:00:00.000Z"
-      }
-    ]
-  }'
+node --check lib-classroom-app.js
+find api -name '*.js' -print0 | xargs -0 -n1 node --check
+node --check script.js
+node tests.js
 ```
 
-## Environment variables
+`tests.js` covers registration, duplicate registration prevention, login/session behavior through registration cookies, classroom creation, admin membership, invitation joining, duplicate membership prevention, member authorization failure for admin assignment creation, shared assignment visibility, personal status updates, invite regeneration, old invite invalidation, and unauthenticated API rejection.
 
-Team sync requires Vercel KV/Upstash REST credentials on the deployed Vercel project:
+## Production deployment
 
-- `KV_REST_API_URL`
-- `KV_REST_API_TOKEN`
-
-The student join link does not expose secrets. The admin token is only included in the private admin URL and is required for updates. Keep that admin URL private.
-
-## Security notes
-
-- Students can read a team assignment list with the join link, but cannot update it without the admin token.
-- Serverless API routes validate request methods, required ids, assignment shape, assignment dates, and maximum assignment counts.
-- No arbitrary HTML or JavaScript is executed from assignment data; rendered text is escaped in the browser.
-- If KV environment variables are missing, team sync returns a clear configuration error instead of silently pretending to sync.
-
-## Limitations
-
-- Personal localStorage data is still browser-specific. Team sync stores the shared class list in Vercel KV so everyone can read the same admin-managed deadlines.
-- Student mode is intentionally read-only for team assignments. Students can leave the team to return to personal-only planning.
-- Browser notifications still depend on browser permission and the page being open.
+Set the `.env.example` variables in Vercel project settings. `APP_URL` should be the deployed public URL so generated invite links work in production. The app fails clearly if production-only secrets or KV credentials are missing.

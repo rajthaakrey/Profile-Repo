@@ -15,6 +15,7 @@
           Add your assignment details, choose whether you want a reminder 3 or 4 days before the deadline,
           and keep upcoming submissions visible in one simple dashboard.
         </p>
+        <a class="hero-link" href="import/">Import assignments</a>
       </section>
 
       <section class="panel" aria-labelledby="form-title">
@@ -58,6 +59,24 @@
         </form>
       </section>
 
+      <section class="panel" aria-labelledby="import-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="import-title">Import assignments</h2>
+            <p class="muted">Use this link as the destination for your assignment importer.</p>
+          </div>
+          <a class="secondary-button link-button" href="import/">Open import preview</a>
+        </div>
+        <label>
+          Import API endpoint
+          <div class="copy-row">
+            <input id="importEndpoint" type="text" readonly />
+            <button id="copyImportEndpoint" class="secondary-button" type="button">Copy</button>
+          </div>
+        </label>
+        <p class="muted">External importers can POST assignment JSON here. The API validates data, then the import page lets you review and confirm before anything is saved locally.</p>
+      </section>
+
       <section class="panel" aria-labelledby="list-title">
         <div class="panel-heading">
           <div>
@@ -72,6 +91,7 @@
       </section>
     </main>
 
+    <script src="assignment-store.js"></script>
     <script src="script.js"></script>
   </body>
 </html>

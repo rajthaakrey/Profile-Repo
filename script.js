@@ -1,5 +1,11 @@
-const STORAGE_KEY = "assignment-deadline-notifier";
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const {
+  createAssignment,
+  escapeHtml,
+  formatDate,
+  getDaysUntilDeadline,
+  loadAssignments,
+  saveAssignments,
+} = window.AssignmentStore;
 
 const form = document.querySelector("#assignmentForm");
 const list = document.querySelector("#assignmentList");
@@ -8,26 +14,25 @@ const countLabel = document.querySelector("#assignmentCount");
 const notificationButton = document.querySelector("#notificationButton");
 const clearCompletedButton = document.querySelector("#clearCompleted");
 const deadlineInput = document.querySelector("#deadline");
+const importEndpointInput = document.querySelector("#importEndpoint");
+const copyImportEndpointButton = document.querySelector("#copyImportEndpoint");
 
 let assignments = loadAssignments();
 
 deadlineInput.min = new Date().toISOString().split("T")[0];
+importEndpointInput.value = `${window.location.origin}/api/import`;
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const formData = new FormData(form);
 
-  assignments.push({
-    id: crypto.randomUUID(),
-    title: formData.get("title").trim(),
-    course: formData.get("course").trim(),
+  assignments.push(createAssignment({
+    title: formData.get("title"),
+    course: formData.get("course"),
     deadline: formData.get("deadline"),
-    reminderDays: Number(formData.get("reminderDays")),
-    notes: formData.get("notes").trim(),
-    submitted: false,
-    notified: false,
-    createdAt: new Date().toISOString(),
-  });
+    reminderDays: formData.get("reminderDays"),
+    notes: formData.get("notes"),
+  }));
 
   form.reset();
   deadlineInput.min = new Date().toISOString().split("T")[0];
@@ -52,16 +57,16 @@ clearCompletedButton.addEventListener("click", () => {
   saveAndRender();
 });
 
-function loadAssignments() {
-  return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-}
-
-function saveAssignments() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(assignments));
-}
+copyImportEndpointButton.addEventListener("click", async () => {
+  await navigator.clipboard.writeText(importEndpointInput.value);
+  copyImportEndpointButton.textContent = "Copied";
+  setTimeout(() => {
+    copyImportEndpointButton.textContent = "Copy";
+  }, 1600);
+});
 
 function saveAndRender() {
-  saveAssignments();
+  saveAssignments(assignments);
   renderAssignments();
   checkForReminders();
 }
@@ -139,13 +144,6 @@ function getAssignmentStatus(assignment) {
   return { label: `${daysLeft} days left`, badgeClass: "", className: "" };
 }
 
-function getDaysUntilDeadline(deadline) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const dueDate = new Date(`${deadline}T00:00:00`);
-  return Math.ceil((dueDate - today) / DAY_IN_MS);
-}
-
 function checkForReminders() {
   const dueAssignments = assignments.filter((assignment) => {
     const daysLeft = getDaysUntilDeadline(assignment.deadline);
@@ -167,21 +165,7 @@ function checkForReminders() {
     assignment.notified = true;
   });
 
-  saveAssignments();
-}
-
-function formatDate(value) {
-  return new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(`${value}T00:00:00`));
-}
-
-function escapeHtml(value) {
-  return value.replace(/[&<>'"]/g, (character) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    "'": "&#39;",
-    '"': "&quot;",
-  }[character]));
+  saveAssignments(assignments);
 }
 
 renderAssignments();

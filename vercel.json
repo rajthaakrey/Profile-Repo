@@ -1,0 +1,12 @@
+{
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/register", "destination": "/index.html" },
+    { "source": "/account", "destination": "/index.html" },
+    { "source": "/classrooms/:id", "destination": "/index.html" },
+    { "source": "/join/:code", "destination": "/index.html" },
+    { "source": "/api/join/:code", "destination": "/api/join?code=:code" }
+  ]
+}
